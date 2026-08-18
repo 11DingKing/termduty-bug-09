@@ -326,10 +326,14 @@ func (r *readingRepo) rebuildShardRows(ctx context.Context, tx *sql.Tx, sid stri
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reading_shards (shard_id,path,bucket,first_ts,last_ts,count,checksum,status,created_at)
 		VALUES (?, ?, 'readings', ?, ?, ?, ?, 'ok', ?)`,
-		sid, r.shardPath(sid), firstTS, lastTS, stat.Count, stat.Checksum, timestamp(r.Now())); err != nil {
+		sid, r.shardPath(sid), firstTS, lastTS, manifestRowCount(stat), stat.Checksum, timestamp(r.Now())); err != nil {
 		return err
 	}
 	return nil
+}
+
+func manifestRowCount(stat shard.Stat) int64 {
+	return stat.Count
 }
 
 func (r *readingRepo) countIndex(ctx context.Context) (int64, error) {
