@@ -304,11 +304,13 @@ func (r *readingRepo) RebuildIndex(ctx context.Context) (RebuildResult, error) {
 
 func (r *readingRepo) rebuildShardRows(ctx context.Context, tx *sql.Tx, sid string, stat shard.Stat) error {
 	var firstTS, lastTS string
+	var validRows int64
 	_, err := r.shards.Scan(ctx, sid, func(lineNo int64, data []byte) error {
 		var rd domain.Reading
 		if err := json.Unmarshal(data, &rd); err != nil {
 			return nil
 		}
+		validRows++
 		if firstTS == "" {
 			firstTS = timestamp(rd.Timestamp)
 		}
@@ -326,13 +328,16 @@ func (r *readingRepo) rebuildShardRows(ctx context.Context, tx *sql.Tx, sid stri
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reading_shards (shard_id,path,bucket,first_ts,last_ts,count,checksum,status,created_at)
 		VALUES (?, ?, 'readings', ?, ?, ?, ?, 'ok', ?)`,
-		sid, r.shardPath(sid), firstTS, lastTS, manifestRowCount(stat), stat.Checksum, timestamp(r.Now())); err != nil {
+		sid, r.shardPath(sid), firstTS, lastTS, manifestRowCount(stat, validRows), stat.Checksum, timestamp(r.Now())); err != nil {
 		return err
 	}
 	return nil
 }
 
-func manifestRowCount(stat shard.Stat) int64 {
+func manifestRowCount(stat shard.Stat, validRows int64) int64 {
+	if validRows > 0 || stat.Count == 0 {
+		return validRows
+	}
 	return stat.Count
 }
 
